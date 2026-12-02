@@ -33,7 +33,7 @@ class Source:
         plan["Id"] = plan["Id"].split("_")[0] + "_" + new_id
         plan["Date"] = when
 
-    def client(self, user="149002", pw="pw"):
+    def client(self, user="user", pw="pw"):
         return DSBClient(user, pw, session=FakeSession(self.handler))
 
 
@@ -48,7 +48,7 @@ def test_archiver_stores_by_upload_date(tmp_path, source):
     assert [m["date"] for m in added] == ["2026-12-02", "2026-12-01"]
 
     snap = added[0]
-    assert snap["snapshot"] == "0740_sektor-2-schueler-morgen_84841264"
+    assert snap["snapshot"] == "0740_sektor-2-schueler-morgen_a1b2c3d4"
     folder = tmp_path / "2026-12-02" / snap["snapshot"]
     assert (folder / "page_01.jpg").read_bytes() == b"JPEG"
     assert (folder / "page_02.jpg").exists()
@@ -82,7 +82,7 @@ def test_unchanged_reupload_is_not_stored_again(tmp_path, source):
     source.jpeg = b"JPEG v2"                  # new id, new bytes
     source.reupload(0, "1000", when="02.12.2026 10:05")
     added = archiver.run_once()
-    assert [m["snapshot"] for m in added] == ["1005_sektor-2-schueler-morgen_84841264"]
+    assert [m["snapshot"] for m in added] == ["1005_sektor-2-schueler-morgen_a1b2c3d4"]
     assert [s["updated"][11:16] for s in archive.snapshots("2026-12-02")] == ["07:40", "10:05"]
 
 
@@ -138,7 +138,7 @@ def http(tmp_path, source, monkeypatch):
     from fastapi.testclient import TestClient
     from dsbmobile.server import create_app
 
-    monkeypatch.setenv("DSB_USERNAME", "149002")
+    monkeypatch.setenv("DSB_USERNAME", "user")
     monkeypatch.setenv("DSB_PASSWORD", "pw")
     app = create_app(
         client_factory=lambda u, p: source.client(u, p),

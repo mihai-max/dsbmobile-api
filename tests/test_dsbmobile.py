@@ -12,11 +12,11 @@ from dsbmobile import AuthenticationError, DSBClient, DSBError, parse_untis_html
 from dsbmobile.untis import GROUP_KEY, merge_days
 
 FIXTURES = Path(__file__).parent / "fixtures"
-TOKEN = "c3872e2b-8c02-4280-a64b-cfef10bb6f2b"
+TOKEN = "00000000-0000-4000-8000-000000000000"
 
 TIMETABLES = [
     {
-        "Id": "84841264-cef3-4671-a0b8-f064331c3d4d_639317940547030000",
+        "Id": "a1b2c3d4-0000-4000-8000-000000000002_639317940547030000",
         "Date": "02.12.2026 07:40",
         "Title": "Sektor 2 - schüler-morgen",
         "Detail": "",
@@ -85,7 +85,7 @@ def api(timetables=TIMETABLES, token=TOKEN, password="pw"):
 
 def make_client(**kw):
     s = FakeSession(api(**kw))
-    return DSBClient("149002", "pw", session=s), s
+    return DSBClient("user", "pw", session=s), s
 
 
 # ------------------------------------------------------------------ client
@@ -94,7 +94,7 @@ def test_login_and_plans():
     plans = dsb.plans()
     assert [p.title for p in plans] == ["Sektor 2 - schüler-morgen", "Untis heute"]
     morgen = plans[0]
-    assert morgen.key == "84841264-cef3-4671-a0b8-f064331c3d4d"
+    assert morgen.key == "a1b2c3d4-0000-4000-8000-000000000002"
     assert [p.kind for p in morgen.pages] == ["image", "image"]
     assert morgen.updated.isoformat() == "2026-12-02T07:40:00+01:00"
     assert plans[1].kinds == {"html"}
@@ -103,7 +103,7 @@ def test_login_and_plans():
 def test_bad_password_raises():
     s = FakeSession(api())
     with pytest.raises(AuthenticationError):
-        DSBClient("149002", "wrong", session=s).plans()
+        DSBClient("user", "wrong", session=s).plans()
 
 
 def test_stale_token_triggers_relogin():
@@ -187,11 +187,11 @@ def test_server_requires_auth(http, monkeypatch):
     monkeypatch.delenv("DSB_USERNAME", raising=False)
     r = http.get("/plans")
     assert r.status_code == 401 and "Basic" in r.headers["www-authenticate"]
-    assert http.get("/plans", auth=("149002", "wrong")).status_code == 401
+    assert http.get("/plans", auth=("user", "wrong")).status_code == 401
 
 
 def test_server_plans_pages_table(http):
-    auth = ("149002", "pw")
+    auth = ("user", "pw")
     plans = http.get("/plans", auth=auth).json()
     assert plans[0]["pages"][1]["proxy_url"] == f"/plans/{plans[0]['key']}/pages/1"
     assert http.get("/plans?q=untis", auth=auth).json()[0]["title"] == "Untis heute"
@@ -207,16 +207,19 @@ def test_server_plans_pages_table(http):
 
 
 def test_server_env_credentials(http, monkeypatch):
-    monkeypatch.setenv("DSB_USERNAME", "149002")
+    monkeypatch.setenv("DSB_USERNAME", "user")
     monkeypatch.setenv("DSB_PASSWORD", "pw")
     assert http.get("/plans").status_code == 200
 
 
 # -------------------------------------------------------------------- live
-@pytest.mark.skipif(os.environ.get("DSB_LIVE") != "1", reason="set DSB_LIVE=1")
+@pytest.mark.skipif(
+    os.environ.get("DSB_LIVE") != "1"
+    or not (os.environ.get("DSB_USERNAME") and os.environ.get("DSB_PASSWORD")),
+    reason="set DSB_LIVE=1 and DSB_USERNAME / DSB_PASSWORD",
+)
 def test_live():
-    dsb = DSBClient(os.environ.get("DSB_USERNAME", "149002"),
-                    os.environ.get("DSB_PASSWORD", "VertretungsPlan"))
+    dsb = DSBClient(os.environ["DSB_USERNAME"], os.environ["DSB_PASSWORD"])
     plans = dsb.plans()
     assert plans and all(p.pages for p in plans)
     content, ctype = dsb.fetch(plans[0].pages[0])

@@ -19,8 +19,7 @@ docker compose up -d --build
 
 Open http://localhost:8000. **Aktuell** shows what is on DSBmobile right now, and
 **Archiv** shows a calendar of every archived day. The API docs are at http://localhost:8000/docs.
-`.env.example` holds the public DSBmobile test account (`149002` / `VertretungsPlan`), so
-it works as-is for a first try.
+Put the DSBmobile login your school gave you into `.env` first.
 
 It talks to the same API the DSBmobile Android app uses (`mobileapi.dsbcontrol.de`).
 
@@ -37,14 +36,16 @@ Python 3.10+. Dependencies: `requests`, `beautifulsoup4` (and `fastapi`, `uvicor
 ## Command line
 
 ```bash
-dsbmobile -u 149002 -p VertretungsPlan list             # plans and page URLs
-dsbmobile -u 149002 -p VertretungsPlan download -o out  # save every page
-dsbmobile -u 149002 -p VertretungsPlan news
-dsbmobile -u 149002 -p VertretungsPlan table            # parsed rows (HTML plans only)
-dsbmobile serve --port 8000                             # run the HTTP API
+export DSB_USERNAME=your-username       # your school's DSBmobile login
+dsbmobile list                          # plans and page URLs (asks for the password)
+dsbmobile download -o out               # save every page
+dsbmobile news
+dsbmobile table                         # parsed rows (HTML plans only)
+dsbmobile serve --port 8000             # run the HTTP API
 ```
 
-`DSB_USERNAME` / `DSB_PASSWORD` work instead of `-u` / `-p`; if the password is missing you are prompted.
+`-u` / `-p` work instead of `DSB_USERNAME` / `DSB_PASSWORD`; if the password is missing you are
+prompted. Prefer the prompt or the variable over `-p`, which ends up in your shell history.
 Add `--json` for machine-readable output.
 
 ## Library
@@ -52,7 +53,7 @@ Add `--json` for machine-readable output.
 ```python
 from dsbmobile import DSBClient, AuthenticationError
 
-dsb = DSBClient("149002", "VertretungsPlan")
+dsb = DSBClient("your-username", "your-password")
 
 for plan in dsb.plans():
     print(plan.title, plan.updated, plan.key)
@@ -80,7 +81,7 @@ automatically when the token stops working.
 
 ```bash
 uvicorn dsbmobile.server:app --port 8000
-curl -u 149002:VertretungsPlan http://localhost:8000/plans
+curl -u "$DSB_USERNAME:$DSB_PASSWORD" http://localhost:8000/plans
 ```
 
 Credentials are sent per request as **HTTP Basic auth** (DSBmobile username/password),
@@ -113,8 +114,8 @@ Example `/plans` item:
 
 ```json
 {
-  "key": "02a30191-729f-4601-999c-182cd19c8aa8",
-  "id": "02a30191-729f-4601-999c-182cd19c8aa8_639317912021630000",
+  "key": "6f0c2b1e-4a7d-4c55-9e21-3b8d7a90c1f4",
+  "id": "6f0c2b1e-4a7d-4c55-9e21-3b8d7a90c1f4_639317912021630000",
   "title": "Sektor 1 - DinA4 hoch - schüler-heute",
   "updated": "2026-12-02T06:53:00+01:00",
   "kinds": ["image"],
@@ -122,7 +123,7 @@ Example `/plans` item:
     "index": 0, "title": "schüler-heute", "kind": "image",
     "url": "https://light.dsbcontrol.de/DSBlightWebsite/Data/.../..._000.jpg?...",
     "updated": "2026-12-02T06:53:00+01:00",
-    "proxy_url": "/plans/02a30191-729f-4601-999c-182cd19c8aa8/pages/0"
+    "proxy_url": "/plans/6f0c2b1e-4a7d-4c55-9e21-3b8d7a90c1f4/pages/0"
   }]
 }
 ```
@@ -136,7 +137,7 @@ seconds and stores each new upload:
 ```
 /data/
   2026-12-02/                                   day DSBmobile says it was uploaded (Berlin time)
-    0653_sektor-1-dina4-hoch-schueler-heute_02a30191/
+    0653_sektor-1-dina4-hoch-schueler-heute_6f0c2b1e/
       meta.json                                 title, upload time, pages, covered dates
       page_01.jpg                               the files exactly as DSBmobile served them
       table.json                                parsed rows (Untis HTML plans only)
@@ -167,7 +168,7 @@ Without compose:
 ```bash
 docker build -t dsbmobile-api .
 docker run -d -p 8000:8000 -v dsb-archive:/data \
-  -e DSB_USERNAME=149002 -e DSB_PASSWORD=VertretungsPlan dsbmobile-api
+  --env-file .env dsbmobile-api
 ```
 
 The container runs as an unprivileged user (uid 10001) and has a healthcheck on `/health`.
@@ -210,13 +211,13 @@ over time it becomes a record of who was absent when.
   or its data protection officer first.
 - **Delete what you don't need.** `DSB_ARCHIVE_KEEP_DAYS` limits how long plans are kept,
   and removing a day's folder from the archive deletes it.
-- **Screenshots and examples.** The public test account shows a real school's plans with real
-  names. Use made-up data (like `tests/fixtures/subst_001.htm`) in screenshots, issues and docs.
+- **Screenshots and examples.** Real plans show real names. Use made-up data (like
+  `tests/fixtures/subst_001.htm`) in screenshots, issues and docs, and never post a login.
 
 ## Things worth knowing
 
-- **Images vs. HTML.** Schools choose how they publish. The test account (`149002`) uploads
-  Untis plans as JPEG pages: you get the files, but no rows. Schools that publish Untis
+- **Images vs. HTML.** Schools choose how they publish. Many upload Untis plans as JPEG
+  pages: you get the files, but no rows. Schools that publish Untis
   HTML (`subst_001.htm` …) also get structured rows via `parse_plan()` / `/table`.
 - **Plan keys.** A plan's `id` changes with every upload; `key` (the part before `_`)
   stays the same, so use `key` for bookmarks and URLs.
@@ -232,9 +233,8 @@ over time it becomes a record of who was absent when.
 ```bash
 pip install ".[test]"
 pytest                    # offline, HTTP mocked
-DSB_LIVE=1 pytest         # also hits the real API with the test account
+DSB_LIVE=1 pytest         # also hits the real API with DSB_USERNAME / DSB_PASSWORD
 ```
 
 Note: the Untis parser is tested against a sample page in the standard Untis
-"Monitor" layout. The test account publishes images, so it has not been run against
-a live HTML plan yet.
+"Monitor" layout. It has not been run against a live HTML plan yet.

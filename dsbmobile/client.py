@@ -47,7 +47,7 @@ class AuthenticationError(DSBError):
 class DSBClient:
     """Log in to DSBmobile and pull plans, documents and news.
 
-    >>> dsb = DSBClient("149002", "VertretungsPlan")
+    >>> dsb = DSBClient("your-username", "your-password")
     >>> for plan in dsb.plans():
     ...     print(plan.title, [p.url for p in plan.pages])
     """

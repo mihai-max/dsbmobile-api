@@ -3,7 +3,7 @@
 Layout below the data directory:
 
     2026-12-02/
-        0653_schueler-heute_02a30191/
+        0653_schueler-heute_6f0c2b1e/
             meta.json          what was archived, and when
             page_01.jpg ...    the plan's files, unchanged
             table.json         parsed rows (Untis HTML plans only)
