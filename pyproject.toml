@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "dsbmobile"
+name = "dsbmobile-api"
 version = "1.0.0"
-description = "Python client, HTTP API, web UI and archive for DSBmobile substitution plans"
+description = "Unofficial Python client, HTTP API, web UI and archive for DSBmobile substitution plans"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
