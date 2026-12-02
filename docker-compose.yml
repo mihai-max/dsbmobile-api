@@ -1,0 +1,19 @@
+services:
+  dsbmobile:
+    build: .
+    image: dsbmobile-api
+    container_name: dsbmobile
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env            # DSB_USERNAME / DSB_PASSWORD, see .env.example
+    environment:
+      DSB_ARCHIVE_INTERVAL: "300"   # seconds between checks
+      DSB_ARCHIVE_KEEP_DAYS: "0"    # 0 keeps everything
+      TZ: Europe/Berlin
+    volumes:
+      - archive:/data   # the archive, one folder per day
+
+volumes:
+  archive:
