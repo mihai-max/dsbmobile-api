@@ -351,6 +351,118 @@ async function renderArchive(requested) {
       list.slice(1).map((s) => versionCard(s, false)))));
 }
 
+/* ------------------------------------------------------------- setup */
+let setupState = null;
+
+async function getSetup(force) {
+  if (!setupState || force) {
+    try {
+      setupState = await api("setup");
+    } catch (e) {
+      setupState = { configured: true };          // older server without /setup
+    }
+  }
+  return setupState;
+}
+
+function field(id, label, input, hint) {
+  return h("div", { class: "field" },
+    h("label", { for: id }, label),
+    input,
+    hint ? h("p", { class: "hint", id: `${id}-hint` }, hint) : null);
+}
+
+function renderSetup(state) {
+  setTab(null);
+  document.title = "Einrichten – Vertretungsplan";
+
+  const user = h("input", {
+    id: "setup-user", name: "username", autocomplete: "username", autocapitalize: "off",
+    spellcheck: "false", required: true, "aria-describedby": "setup-user-hint",
+  });
+  const pass = h("input", {
+    id: "setup-pass", name: "password", type: "password", autocomplete: "current-password", required: true,
+  });
+  const toggle = h("button", {
+    class: "link-btn", type: "button", "aria-controls": "setup-pass", "aria-pressed": "false",
+    onclick: () => {
+      const showing = pass.type === "text";
+      pass.type = showing ? "password" : "text";
+      toggle.setAttribute("aria-pressed", String(!showing));
+      toggle.textContent = showing ? "Anzeigen" : "Verbergen";
+    },
+  }, "Anzeigen");
+  const error = h("p", { class: "form-error", role: "alert" });
+  const submit = h("button", { class: "btn primary", type: "submit" }, "Verbinden und speichern");
+
+  const fail = (text, focus) => {
+    error.textContent = text;
+    if (focus) focus.focus();
+  };
+
+  const form = h("form", {
+    class: "setup-form", novalidate: true,
+    onsubmit: async (ev) => {
+      ev.preventDefault();
+      error.textContent = "";
+      const username = user.value.trim();
+      const password = pass.value;
+      if (!username) return fail("Gib deinen Benutzernamen ein.", user);
+      if (!password) return fail("Gib dein Passwort ein.", pass);
+
+      submit.disabled = true;
+      submit.textContent = "Wird geprüft…";
+      try {
+        const res = await api("setup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ username, password }),
+        });
+        setupState = null;
+        renderSetupDone(res, state);
+      } catch (e) {
+        submit.disabled = false;
+        submit.textContent = "Verbinden und speichern";
+        if (e.status === 400) fail("DSBmobile kennt diesen Benutzernamen oder dieses Passwort nicht. Prüf beides und versuch es noch einmal.", pass);
+        else if (e.status === 409) { setupState = null; route(); }
+        else if (e.status === 502) fail("DSBmobile ist gerade nicht erreichbar. Versuch es in ein paar Minuten noch einmal.");
+        else if (e.status === 500) fail(`Der Server konnte die Zugangsdaten nicht speichern (${e.message}).`);
+        else fail(`Das hat nicht geklappt: ${e.message}`);
+      }
+    },
+  },
+    field("setup-user", "Benutzername", user, "Meist eine Nummer, zum Beispiel aus dem Elternbrief deiner Schule."),
+    h("div", { class: "field" },
+      h("label", { for: "setup-pass" }, "Passwort"),
+      h("div", { class: "pass-row" }, pass, toggle)),
+    error,
+    submit);
+
+  show(h("section", { class: "setup" },
+    h("h1", null, "Mit DSBmobile verbinden"),
+    h("p", { class: "lead" }, "Gib die Zugangsdaten ein, die deine Schule dir für DSBmobile gegeben hat. Danach zeigt diese Seite eure Vertretungspläne" + (state.archive ? " und legt jede neue Fassung im Archiv ab." : ".")),
+    form,
+    h("p", { class: "fine" },
+      "Die Zugangsdaten werden auf diesem Server in ", h("code", null, state.env_file || ".env"),
+      " gespeichert. Nutze nur deinen eigenen Zugang und mach diesen Server nicht öffentlich erreichbar.")));
+  user.focus();
+}
+
+function renderSetupDone(res, state) {
+  const mins = Math.round((state.interval_seconds || 0) / 60);
+  show(h("section", { class: "setup done" },
+    h("h1", null, "Verbunden"),
+    h("p", { class: "lead" }, "DSBmobile hat deine Zugangsdaten angenommen. Sie sind in ", h("code", null, res.env_file), " gespeichert, auch für den nächsten Start."),
+    res.archiving
+      ? h("p", null, mins >= 1
+          ? `Das Archiv holt jetzt die aktuellen Pläne und prüft danach alle ${mins === 1 ? "Minute" : `${mins} Minuten`} auf neue Fassungen.`
+          : "Das Archiv holt jetzt die aktuellen Pläne.")
+      : null,
+    h("p", null, h("a", { class: "btn primary", href: "#/" }, "Pläne ansehen"))));
+  view.querySelector("a.btn").focus();
+  api("archive/status").then(updateFooter).catch(() => {});
+}
+
 /* ------------------------------------------------------------- shell */
 function setTab(tab) {
   for (const a of document.querySelectorAll(".tabs a")) {
@@ -368,7 +480,12 @@ function updateFooter(status) {
   statusEl.textContent = parts.join(", ");
 }
 
-function route() {
+async function route() {
+  const state = await getSetup();
+  if (!state.configured) {
+    renderSetup(state);
+    return;
+  }
   const hash = location.hash || "#/";
   if (hash.startsWith("#/archiv")) {
     renderArchive(currentArchiveDate());
