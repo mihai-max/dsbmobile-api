@@ -6,6 +6,8 @@ Auth: send the DSBmobile username/password as HTTP Basic auth, or set
 Web:  the web UI is served at /.
 Archive: set DSB_ARCHIVE_DIR (and DSB_USERNAME / DSB_PASSWORD) to keep every
       plan upload on disk, browsable by date under /archive.
+Setup: DSB_USERNAME / DSB_PASSWORD are also read from DSB_ENV_FILE (default
+      ./.env), which the web UI's first-run setup writes via POST /setup.
 """
 
 from __future__ import annotations
@@ -24,10 +26,12 @@ from fastapi import Depends, FastAPI, HTTPException, Path as PathParam, Query, R
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 
 from . import __version__
 from .archive import Archive, Archiver
 from .client import AuthenticationError, DSBClient, DSBError, find_plan
+from .envfile import read_env_file, update_env_file
 from .models import Plan
 
 WEB_DIR = Path(__file__).parent / "web"
@@ -94,6 +98,26 @@ class _Account:
             raise
 
 
+class SetupRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=200)
+    password: str = Field(min_length=1, max_length=500)
+
+
+def _account_configured() -> bool:
+    return bool(os.environ.get("DSB_USERNAME") and os.environ.get("DSB_PASSWORD"))
+
+
+def load_env_file(path: str | Path) -> list[str]:
+    """Copy DSB_* settings from a .env file into the environment. Variables
+    that are already set win. Returns the keys that were taken from the file."""
+    taken = []
+    for key, value in read_env_file(path).items():
+        if key.startswith("DSB_") and key != "DSB_ENV_FILE" and value and not os.environ.get(key):
+            os.environ[key] = value
+            taken.append(key)
+    return taken
+
+
 def _env_float(name: str, default: float) -> float:
     try:
         return float(os.environ.get(name, default))
@@ -107,7 +131,11 @@ def create_app(
     archive_dir: str | Path | None = None,
     archive_interval: float | None = None,
     archive_keep_days: int | None = None,
+    env_file: str | Path | None = None,
 ) -> FastAPI:
+    env_path = Path(env_file if env_file is not None else os.environ.get("DSB_ENV_FILE") or ".env")
+    load_env_file(env_path)
+
     ttl = cache_seconds if cache_seconds is not None else _env_float("DSB_CACHE_SECONDS", 60)
     registry = _Registry(client_factory, ttl)
 
@@ -138,8 +166,8 @@ def create_app(
             arc.start()
         elif archive is not None:
             logging.getLogger("dsbmobile.archive").warning(
-                "DSB_ARCHIVE_DIR is set but DSB_USERNAME / DSB_PASSWORD are not: "
-                "the archive can be browsed but nothing new is archived"
+                "no DSBmobile account yet: open the web UI to set one up (it is saved "
+                "to %s), or set DSB_USERNAME / DSB_PASSWORD", env_path
             )
         yield
         if arc is not None:
@@ -350,6 +378,48 @@ def create_app(
         if days is None:
             raise HTTPException(422, f"{day}/{name} was published as {', '.join(meta.get('kinds', []))}, not Untis HTML")
         return {"key": meta["key"], "title": meta["title"], "days": days}
+
+    # ----------------------------------------------------------------- setup
+    setup_lock = threading.Lock()
+
+    @app.get("/setup", tags=["setup"], summary="Is a DSBmobile account set up for this server")
+    def setup_status() -> dict[str, Any]:
+        return {
+            "configured": _account_configured(),
+            "env_file": str(env_path.absolute()),
+            "archive": archive is not None,
+            "interval_seconds": interval if archive is not None else None,
+        }
+
+    def require_json(request: Request) -> None:
+        # A JSON body cannot be sent cross-site without a CORS preflight, so
+        # another website cannot submit this form in the visitor's name.
+        ctype = request.headers.get("content-type", "").split(";")[0].strip().lower()
+        if ctype != "application/json":
+            raise HTTPException(415, "send the login as application/json")
+
+    @app.post("/setup", tags=["setup"], status_code=201, dependencies=[Depends(require_json)],
+              summary="First-run setup: check a DSBmobile login and save it to the .env file")
+    def setup(body: SetupRequest) -> dict[str, Any]:
+        with setup_lock:
+            if _account_configured():
+                raise HTTPException(409, "an account is already set up; change it in the .env file")
+            user, pw = body.username.strip(), body.password
+            try:
+                client_factory(user, pw).login()
+            except AuthenticationError:
+                # Not 401: that would make the browser show its own login box.
+                raise HTTPException(400, "DSBmobile rejected the username or password") from None
+            try:
+                update_env_file(env_path, {"DSB_USERNAME": user, "DSB_PASSWORD": pw})
+            except (OSError, ValueError) as e:
+                raise HTTPException(500, f"could not write {env_path}: {getattr(e, 'strerror', None) or e}") from None
+            os.environ["DSB_USERNAME"] = user
+            os.environ["DSB_PASSWORD"] = pw
+            arc = get_archiver()
+            if arc is not None:
+                arc.start()
+        return {"configured": True, "env_file": str(env_path.absolute()), "archiving": arc is not None}
 
     # ---------------------------------------------------------------- web UI
     if WEB_DIR.is_dir():

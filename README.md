@@ -13,13 +13,17 @@ it also keeps every plan upload on disk and lets you browse them by date.
 ## Quick start (Docker)
 
 ```bash
-cp .env.example .env          # fill in your school's DSBmobile login
 docker compose up -d --build
 ```
 
-Open http://localhost:8000. **Aktuell** shows what is on DSBmobile right now, and
-**Archiv** shows a calendar of every archived day. The API docs are at http://localhost:8000/docs.
-Put the DSBmobile login your school gave you into `.env` first.
+Open http://localhost:8000 and enter the DSBmobile login your school gave you. The server
+checks it with DSBmobile, saves it to `/data/.env` in the Docker volume and starts archiving
+straight away. After that, **Aktuell** shows what is on DSBmobile right now, and **Archiv**
+shows a calendar of every archived day. The API docs are at http://localhost:8000/docs.
+
+Set it up right after starting: until a login is saved, anyone who can open the page can
+enter one. If you prefer, skip the web setup and put the login in a `.env` file next to
+`docker-compose.yml` (see `.env.example`).
 
 It talks to the same API the DSBmobile Android app uses (`mobileapi.dsbcontrol.de`).
 
@@ -96,6 +100,8 @@ so one server can serve several schools. To serve a single fixed account instead
 | `GET /plans/{key}/table` | Parsed Untis rows per day (422 if the plan is images) |
 | `GET /documents`, `GET /documents/{key}/pages/{n}` | Documents section |
 | `GET /news` | News items |
+| `GET /setup` | Whether a login is set up, and which file it is saved in |
+| `POST /setup` | First-run setup: `{"username", "password"}` as JSON; checks the login with DSBmobile, saves it, starts archiving (409 once set up) |
 | `GET /archive/status` | Whether the archive is on, when it last checked, last error |
 | `POST /archive/run` | Check DSBmobile now and archive new uploads |
 | `GET /archive/dates?month=2026-12` | Days that hold archived plans, with a count each |
@@ -181,6 +187,7 @@ user first: `mkdir data && sudo chown 10001 data`.
 | `DSB_ARCHIVE_DIR` | `/data` | Where the archive lives; unset turns the archive off |
 | `DSB_ARCHIVE_INTERVAL` | `300` | Seconds between checks; `0` checks only on `POST /archive/run` |
 | `DSB_ARCHIVE_KEEP_DAYS` | `0` | Days to keep; `0` keeps everything |
+| `DSB_ENV_FILE` | `/data/.env` | File the web setup saves the login to and reads on start; outside Docker the default is `./.env` |
 | `DSB_CACHE_SECONDS` | `60` | Cache time for live API responses |
 
 Basic auth sends the password with every request, so expose the service only over HTTPS
@@ -192,8 +199,22 @@ proxy (start uvicorn with `--root-path /dsb`).
 ## Web UI
 
 Plain HTML/CSS/JS in `dsbmobile/web/`, served by the same container, with no build step.
-It loads no fonts or scripts from other servers. Without a fixed account, the browser asks
-for the DSBmobile login when you open **Aktuell**.
+It loads no fonts or scripts from other servers.
+
+**First run.** While no login is set up, every page shows a setup form instead. The login is
+checked with DSBmobile before anything is saved; a rejected login is reported on the form and
+nothing is written. It is saved to `DSB_ENV_FILE` (readable only by the server's user), read
+again on every start, and the archive starts at once.
+
+**Where the login comes from.** Environment variables (including a `.env` next to
+`docker-compose.yml`) win over the saved file, so the setup form only appears when neither
+has a login.
+
+**Changing the login.** Delete the saved file and restart, then set it up again:
+
+```bash
+docker compose exec dsbmobile rm /data/.env && docker compose restart
+```
 
 ## Privacy
 
