@@ -146,10 +146,11 @@ def create_app(
             arc.stop()
 
     app = FastAPI(
-        title="DSBmobile API",
+        title="dsbmobile-api",
         version=__version__,
-        description="Pulls substitution plans from DSBmobile. Authenticate with your "
-        "DSBmobile username and password as HTTP Basic auth.",
+        description="Unofficial API for DSBmobile substitution plans, not affiliated with "
+        "heinekingmedia. Authenticate with your DSBmobile username and password as HTTP "
+        "Basic auth.",
         lifespan=lifespan,
     )
 

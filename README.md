@@ -1,4 +1,9 @@
-# dsbmobile
+# dsbmobile-api
+
+> **Unofficial.** This project is not affiliated with, endorsed by or supported by
+> heinekingmedia GmbH, the maker of DSBmobile. It uses DSBmobile's undocumented app API,
+> which can change or stop working at any time. Use it with your own login, for your own
+> plans, and read [Privacy](#privacy) before you run it for anyone else.
 
 Python client, HTTP API, web UI and archive for **DSBmobile** (dsbmobile.de / DSBcontrol).
 You give it a DSBmobile login and it pulls the current plans on request: as image/HTML/PDF
@@ -26,6 +31,7 @@ pip install ".[server]"        # library + CLI + HTTP API
 pip install .                  # library + CLI only
 ```
 
+The package is called `dsbmobile-api`; you import it as `dsbmobile`.
 Python 3.10+. Dependencies: `requests`, `beautifulsoup4` (and `fastapi`, `uvicorn` for the server).
 
 ## Command line
@@ -187,6 +193,25 @@ proxy (start uvicorn with `--root-path /dsb`).
 Plain HTML/CSS/JS in `dsbmobile/web/`, served by the same container, with no build step.
 It loads no fonts or scripts from other servers. Without a fixed account, the browser asks
 for the DSBmobile login when you open **Aktuell**.
+
+## Privacy
+
+Substitution plans contain other people's personal data: teachers' names or initials,
+lists of absent teachers, sometimes classes and rooms. The archive keeps all of it, so
+over time it becomes a record of who was absent when.
+
+- **For yourself, it's fine.** Running it on your own computer or home network for your own
+  plans is private use.
+- **Don't make it public.** Don't expose an instance to the internet, publish plan images or
+  share the archive. German school authorities advise against putting substitution plans
+  online at all, outside a closed group with a login (see, for example,
+  [Hessen's guidance](https://kultus.hessen.de/digitalisierung/datenschutz-an-schulen/datenschutz-im-taeglichen-schulbetrieb/vertretungsplaene)).
+- **Ask before sharing.** If you want to run it for a class or other group, ask your school
+  or its data protection officer first.
+- **Delete what you don't need.** `DSB_ARCHIVE_KEEP_DAYS` limits how long plans are kept,
+  and removing a day's folder from the archive deletes it.
+- **Screenshots and examples.** The public test account shows a real school's plans with real
+  names. Use made-up data (like `tests/fixtures/subst_001.htm`) in screenshots, issues and docs.
 
 ## Things worth knowing
 
