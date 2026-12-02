@@ -19,8 +19,7 @@ docker compose up -d --build
 
 Open http://localhost:8000. **Aktuell** shows what is on DSBmobile right now, and
 **Archiv** shows a calendar of every archived day. The API docs are at http://localhost:8000/docs.
-`.env.example` holds the public DSBmobile test account (`your-username` / `your-password`), so
-it works as-is for a first try.
+Put the DSBmobile login your school gave you into `.env` first.
 
 It talks to the same API the DSBmobile Android app uses (`mobileapi.dsbcontrol.de`).
 
@@ -37,14 +36,16 @@ Python 3.10+. Dependencies: `requests`, `beautifulsoup4` (and `fastapi`, `uvicor
 ## Command line
 
 ```bash
-dsbmobile -u your-username -p your-password list             # plans and page URLs
-dsbmobile -u your-username -p your-password download -o out  # save every page
-dsbmobile -u your-username -p your-password news
-dsbmobile -u your-username -p your-password table            # parsed rows (HTML plans only)
-dsbmobile serve --port 8000                             # run the HTTP API
+export DSB_USERNAME=your-username       # your school's DSBmobile login
+dsbmobile list                          # plans and page URLs (asks for the password)
+dsbmobile download -o out               # save every page
+dsbmobile news
+dsbmobile table                         # parsed rows (HTML plans only)
+dsbmobile serve --port 8000             # run the HTTP API
 ```
 
-`DSB_USERNAME` / `DSB_PASSWORD` work instead of `-u` / `-p`; if the password is missing you are prompted.
+`-u` / `-p` work instead of `DSB_USERNAME` / `DSB_PASSWORD`; if the password is missing you are
+prompted. Prefer the prompt or the variable over `-p`, which ends up in your shell history.
 Add `--json` for machine-readable output.
 
 ## Library
@@ -80,7 +81,7 @@ automatically when the token stops working.
 
 ```bash
 uvicorn dsbmobile.server:app --port 8000
-curl -u your-username:your-password http://localhost:8000/plans
+curl -u "$DSB_USERNAME:$DSB_PASSWORD" http://localhost:8000/plans
 ```
 
 Credentials are sent per request as **HTTP Basic auth** (DSBmobile username/password),
@@ -167,7 +168,7 @@ Without compose:
 ```bash
 docker build -t dsbmobile-api .
 docker run -d -p 8000:8000 -v dsb-archive:/data \
-  -e DSB_USERNAME=your-username -e DSB_PASSWORD=your-password dsbmobile-api
+  --env-file .env dsbmobile-api
 ```
 
 The container runs as an unprivileged user (uid 10001) and has a healthcheck on `/health`.
@@ -210,13 +211,13 @@ over time it becomes a record of who was absent when.
   or its data protection officer first.
 - **Delete what you don't need.** `DSB_ARCHIVE_KEEP_DAYS` limits how long plans are kept,
   and removing a day's folder from the archive deletes it.
-- **Screenshots and examples.** The public test account shows a real school's plans with real
-  names. Use made-up data (like `tests/fixtures/subst_001.htm`) in screenshots, issues and docs.
+- **Screenshots and examples.** Real plans show real names. Use made-up data (like
+  `tests/fixtures/subst_001.htm`) in screenshots, issues and docs, and never post a login.
 
 ## Things worth knowing
 
-- **Images vs. HTML.** Schools choose how they publish. The test account (`your-username`) uploads
-  Untis plans as JPEG pages: you get the files, but no rows. Schools that publish Untis
+- **Images vs. HTML.** Schools choose how they publish. Many upload Untis plans as JPEG
+  pages: you get the files, but no rows. Schools that publish Untis
   HTML (`subst_001.htm` …) also get structured rows via `parse_plan()` / `/table`.
 - **Plan keys.** A plan's `id` changes with every upload; `key` (the part before `_`)
   stays the same, so use `key` for bookmarks and URLs.
@@ -232,9 +233,8 @@ over time it becomes a record of who was absent when.
 ```bash
 pip install ".[test]"
 pytest                    # offline, HTTP mocked
-DSB_LIVE=1 pytest         # also hits the real API with the test account
+DSB_LIVE=1 pytest         # also hits the real API with DSB_USERNAME / DSB_PASSWORD
 ```
 
 Note: the Untis parser is tested against a sample page in the standard Untis
-"Monitor" layout. The test account publishes images, so it has not been run against
-a live HTML plan yet.
+"Monitor" layout. It has not been run against a live HTML plan yet.

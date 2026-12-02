@@ -33,7 +33,7 @@ class Source:
         plan["Id"] = plan["Id"].split("_")[0] + "_" + new_id
         plan["Date"] = when
 
-    def client(self, user="your-username", pw="pw"):
+    def client(self, user="user", pw="pw"):
         return DSBClient(user, pw, session=FakeSession(self.handler))
 
 
@@ -138,7 +138,7 @@ def http(tmp_path, source, monkeypatch):
     from fastapi.testclient import TestClient
     from dsbmobile.server import create_app
 
-    monkeypatch.setenv("DSB_USERNAME", "your-username")
+    monkeypatch.setenv("DSB_USERNAME", "user")
     monkeypatch.setenv("DSB_PASSWORD", "pw")
     app = create_app(
         client_factory=lambda u, p: source.client(u, p),
