@@ -85,7 +85,7 @@ def api(timetables=TIMETABLES, token=TOKEN, password="pw"):
 
 def make_client(**kw):
     s = FakeSession(api(**kw))
-    return DSBClient("your-username", "pw", session=s), s
+    return DSBClient("user", "pw", session=s), s
 
 
 # ------------------------------------------------------------------ client
@@ -103,7 +103,7 @@ def test_login_and_plans():
 def test_bad_password_raises():
     s = FakeSession(api())
     with pytest.raises(AuthenticationError):
-        DSBClient("your-username", "wrong", session=s).plans()
+        DSBClient("user", "wrong", session=s).plans()
 
 
 def test_stale_token_triggers_relogin():
@@ -187,11 +187,11 @@ def test_server_requires_auth(http, monkeypatch):
     monkeypatch.delenv("DSB_USERNAME", raising=False)
     r = http.get("/plans")
     assert r.status_code == 401 and "Basic" in r.headers["www-authenticate"]
-    assert http.get("/plans", auth=("your-username", "wrong")).status_code == 401
+    assert http.get("/plans", auth=("user", "wrong")).status_code == 401
 
 
 def test_server_plans_pages_table(http):
-    auth = ("your-username", "pw")
+    auth = ("user", "pw")
     plans = http.get("/plans", auth=auth).json()
     assert plans[0]["pages"][1]["proxy_url"] == f"/plans/{plans[0]['key']}/pages/1"
     assert http.get("/plans?q=untis", auth=auth).json()[0]["title"] == "Untis heute"
@@ -207,16 +207,19 @@ def test_server_plans_pages_table(http):
 
 
 def test_server_env_credentials(http, monkeypatch):
-    monkeypatch.setenv("DSB_USERNAME", "your-username")
+    monkeypatch.setenv("DSB_USERNAME", "user")
     monkeypatch.setenv("DSB_PASSWORD", "pw")
     assert http.get("/plans").status_code == 200
 
 
 # -------------------------------------------------------------------- live
-@pytest.mark.skipif(os.environ.get("DSB_LIVE") != "1", reason="set DSB_LIVE=1")
+@pytest.mark.skipif(
+    os.environ.get("DSB_LIVE") != "1"
+    or not (os.environ.get("DSB_USERNAME") and os.environ.get("DSB_PASSWORD")),
+    reason="set DSB_LIVE=1 and DSB_USERNAME / DSB_PASSWORD",
+)
 def test_live():
-    dsb = DSBClient(os.environ.get("DSB_USERNAME", "your-username"),
-                    os.environ.get("DSB_PASSWORD", "your-password"))
+    dsb = DSBClient(os.environ["DSB_USERNAME"], os.environ["DSB_PASSWORD"])
     plans = dsb.plans()
     assert plans and all(p.pages for p in plans)
     content, ctype = dsb.fetch(plans[0].pages[0])
